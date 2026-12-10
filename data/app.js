@@ -259,28 +259,67 @@
   }
 
   var SL={pad:10,w:0,h:0,a:0,b:0,handleW:12,drag:null};
+  function roundRect(c,x,y,w,h,r){r=Math.min(r,h/2,w/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
   function drawTimeSlider(){
     SL.w=slider.clientWidth;SL.h=slider.clientHeight;
     slider.width=Math.round(SL.w*dpr);slider.height=Math.round(SL.h*dpr);
     sctx.setTransform(dpr,0,0,dpr,0,0);sctx.clearRect(0,0,SL.w,SL.h);
-    var trackY=10,trackH=8,x0=SL.pad,x1=SL.w-SL.pad,tw=x1-x0;
+    var trackY=7,trackH=9,x0=SL.pad,x1=SL.w-SL.pad,tw=x1-x0;
     var f0=ts(FULL_START),f1=ts(FULL_END);
     SL.a=x0+(ts(state.start)-f0)/(f1-f0)*tw; SL.b=x0+(ts(state.end)-f0)/(f1-f0)*tw;
-    sctx.fillStyle=cssVar('--muted')||'#f4f4f5';sctx.fillRect(x0,trackY,tw,trackH);
-    sctx.fillStyle=cssVar('--primary')||'#18181b';sctx.globalAlpha=0.35;
-    sctx.fillRect(SL.a,trackY,Math.max(1,SL.b-SL.a),trackH);sctx.globalAlpha=1;
-    sctx.fillStyle=cssVar('--muted-foreground')||'#71717a';sctx.font='10px sans-serif';
-    sctx.textBaseline='top';sctx.textAlign='center';
+    var isDark=document.documentElement.classList.contains('dark');
+    var track=cssVar('--muted')||'#f4f4f5';
+    var accent=cssVar('--primary')||'#18181b';
+    var mutedFg=cssVar('--muted-foreground')||'#71717a';
+    var card=cssVar('--card')||'#fff';
+
+    // 轨道底槽（圆角 + 内阴影感）
+    roundRect(sctx,x0,trackY,tw,trackH,trackH/2);
+    sctx.fillStyle=track;sctx.fill();
+    sctx.strokeStyle=isDark?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)';sctx.lineWidth=1;sctx.stroke();
+
+    // 选中区间：渐变填充 + 顶部高光
+    var segW=Math.max(2,SL.b-SL.a);
+    var grad=sctx.createLinearGradient(SL.a,trackY,SL.b,trackY+trackH);
+    if(isDark){grad.addColorStop(0,'rgba(250,250,250,.28)');grad.addColorStop(1,'rgba(250,250,250,.14)');}
+    else{grad.addColorStop(0,'rgba(24,24,27,.30)');grad.addColorStop(1,'rgba(24,24,27,.16)');}
+    roundRect(sctx,SL.a,trackY,segW,trackH,trackH/2);sctx.fillStyle=grad;sctx.fill();
+    sctx.save();roundRect(sctx,SL.a,trackY,segW,trackH,trackH/2);sctx.clip();
+    sctx.fillStyle=isDark?'rgba(255,255,255,.10)':'rgba(255,255,255,.45)';
+    sctx.fillRect(SL.a,trackY,segW,2);sctx.restore();
+
+    // 年份刻度：短竖线 + 标签
+    sctx.font='10px -apple-system,sans-serif';sctx.textBaseline='top';sctx.textAlign='center';
     [1780,1850,1920,1990,2026].forEach(function(y){
       var x=x0+(ts(y+'-01-01')-f0)/(f1-f0)*tw;
-      sctx.fillText(String(y),Math.max(16,Math.min(SL.w-16,x)),trackY+trackH+3);
+      x=Math.max(16,Math.min(SL.w-16,x));
+      sctx.strokeStyle=isDark?'rgba(255,255,255,.14)':'rgba(0,0,0,.12)';sctx.lineWidth=1;
+      sctx.beginPath();sctx.moveTo(x,trackY+trackH+1);sctx.lineTo(x,trackY+trackH+3);sctx.stroke();
+      sctx.fillStyle=mutedFg;sctx.fillText(String(y),x,trackY+trackH+4);
     });
-    [SL.a,SL.b].forEach(function(x){
+
+    // 手柄：柔和阴影 + 双层圆环 + 中心点，拖拽时放大
+    [SL.a,SL.b].forEach(function(x,i){
       var hy=trackY+trackH/2;
-      sctx.fillStyle=cssVar('--card')||'#fff';sctx.beginPath();sctx.arc(x,hy,8,0,2*Math.PI);sctx.fill();
-      sctx.strokeStyle=cssVar('--primary')||'#18181b';sctx.lineWidth=2;sctx.beginPath();sctx.arc(x,hy,8,0,2*Math.PI);sctx.stroke();
-      sctx.fillStyle=cssVar('--primary')||'#18181b';sctx.beginPath();sctx.arc(x,hy,3,0,2*Math.PI);sctx.fill();
+      var isDrag=SL.drag===(i===0?'a':'b');
+      var r=isDrag?10:8.5;
+      sctx.save();sctx.shadowColor=isDark?'rgba(0,0,0,.6)':'rgba(0,0,0,.22)';sctx.shadowBlur=isDrag?12:6;sctx.shadowOffsetY=2;
+      sctx.fillStyle=card;sctx.beginPath();sctx.arc(x,hy,r,0,2*Math.PI);sctx.fill();sctx.restore();
+      sctx.strokeStyle=accent;sctx.lineWidth=isDrag?2.6:2;sctx.beginPath();sctx.arc(x,hy,r,0,2*Math.PI);sctx.stroke();
+      sctx.fillStyle=accent;sctx.beginPath();sctx.arc(x,hy,isDrag?3.4:2.8,0,2*Math.PI);sctx.fill();
     });
+
+    // 选中区间内的年份徽标：画在轨道内部上方一条，避免溢出 canvas
+    if(segW>84){
+      var mid=(SL.a+SL.b)/2,label=state.start.slice(0,4)+'–'+state.end.slice(0,4);
+      sctx.font='600 9px -apple-system,sans-serif';
+      var tw2=sctx.measureText(label).width;
+      if(tw2+10<segW){
+        roundRect(sctx,mid-tw2/2-5,trackY-1,tw2+10,trackH+2,(trackH+2)/2);
+        sctx.fillStyle=accent;sctx.globalAlpha=.9;sctx.fill();sctx.globalAlpha=1;
+        sctx.fillStyle=isDark?'#18181b':'#fafafa';sctx.textBaseline='middle';sctx.fillText(label,mid,trackY+trackH/2);
+      }
+    }
   }
   function sliderXToDate(x){
     var x0=SL.pad,x1=SL.w-SL.pad,tw=x1-x0,f0=ts(FULL_START),f1=ts(FULL_END);
@@ -579,7 +618,13 @@
   }
 
   var METAL_API={gold:'XAU',silver:'XAG',platinum:'XPT',palladium:'XPD'};
-  var FX_URLS=['https://open.er-api.com/v6/latest/USD','https://api.exchangerate-api.com/v4/latest/USD'];
+  // 汇率源：er-api / exchangerate / frankfurter(ECB) / currency-api —— 均无需 key、支持 CORS
+  var FX_URLS=[
+    'https://open.er-api.com/v6/latest/USD',
+    'https://api.exchangerate-api.com/v4/latest/USD',
+    'https://api.frankfurter.app/latest?from=USD&to=CNY',
+    'https://latest.currency-api.pages.dev/v1/currencies/usd.json'
+  ];
   function markLive(key,dateStr){
     if(!liveDates[key]) liveDates[key]={};
     liveDates[key][dateStr]=true;
@@ -614,12 +659,23 @@
     }catch(e){}
     return n;
   }
+  var METAL_API={gold:'XAU',silver:'XAG',platinum:'XPT',palladium:'XPD'};
+  var FX_URLS=[
+    'https://open.er-api.com/v6/latest/USD',
+    'https://api.frankfurter.app/latest?from=USD&to=CNY',
+    'https://latest.currency-api.pages.dev/v1/currencies/usd.json'
+  ];
+  function parseFx(j){
+    if(j.rates&&j.rates.CNY) return j.rates.CNY;
+    if(j.quotes&&j.quotes.USDCNY) return j.quotes.USDCNY;
+    if(j.usd&&j.usd.cny) return j.usd.cny;
+    return null;
+  }
   function tryLiveUpdate(silent){
     var btn=document.getElementById('refreshBtn'),st=document.getElementById('status');
     if(!silent){btn.disabled=true;btn.textContent='↻ 拉取中…';}
-    var added=0,failed=0,total=10;
+    var added=0,failed=0,total=0;
     var key=(localStorage.getItem('kond_av_key')||'').trim();
-    if(key) total+=3;
     var connected=0;
     function finish(){
       if(--total>0) return;
@@ -635,50 +691,51 @@
       }
     }
     function ok(){connected++;}
+    function task(fn){total++;try{fn();}catch(e){failed++;total--;}}
+    // 四种贵金属现价（api.gold-api.com，CORS 开放，无需 key）
     Object.keys(METAL_API).forEach(function(k){
-      fetch('https://api.gold-api.com/price/'+METAL_API[k],{cache:'no-store'})
-        .then(function(r){if(!r.ok)throw 0;return r.json();})
-        .then(function(j){ok();var d=j.updatedAt?j.updatedAt.slice(0,10):dateOf(Date.now());if(appendLive(k,d,j.price,'gold-api'))added++;})
-        .catch(function(){failed++;}).then(finish);
+      task(function(){
+        fetch('https://api.gold-api.com/price/'+METAL_API[k],{cache:'no-store'})
+          .then(function(r){if(!r.ok)throw 0;return r.json();})
+          .then(function(j){ok();var d=j.updatedAt?j.updatedAt.slice(0,10):dateOf(Date.now());if(appendLive(k,d,j.price,'gold-api'))added++;})
+          .catch(function(){failed++;}).then(finish);
+      });
     });
-    fetch('https://freegoldapi.com/data/latest.json',{cache:'no-store'})
-      .then(function(r){if(!r.ok)throw 0;return r.json();})
-      .then(function(j){ok();var last=series.gold[series.gold.length-1][0];
-        j.forEach(function(x){if(x.date>last&&num(x.price)&&x.price>100) if(appendLive('gold',x.date,x.price,'freegoldapi'))added++;});
-      }).catch(function(){failed++;}).then(finish);
-    fetch('https://freegoldapi.com/data/gold_silver_ratio_enriched.csv',{cache:'no-store'})
-      .then(function(r){if(!r.ok)throw 0;return r.text();})
-      .then(function(txt){
-        ok();var lines=txt.trim().split('\n'),last=series.silver[series.silver.length-1][0],addedSilver=0;
-        for(var i=1;i<lines.length;i++){
-          var p=lines[i].split(',');
-          if(p.length<4||!p[3]||!num(p[3])||!num(p[1])) continue;
-          if(p[0]>last){ if(appendLive('silver',p[0],num(p[1])/num(p[3]),'freegoldapi金银比')) addedSilver++; }
-        }
-        added+=addedSilver;
-      }).catch(function(){failed++;}).then(finish);
+    // 三个汇率源（任一可达即可，交叉冗余）
     FX_URLS.forEach(function(url){
-      fetch(url,{cache:'no-store'})
-        .then(function(r){if(!r.ok)throw 0;return r.json();})
-        .then(function(j){ok();var rate=j.rates?j.rates.CNY:(j.quotes?j.quotes.USDCNY:null);if(num(rate)&&num(rate)>0){usdCny=+num(rate).toFixed(4);if(state.anchor==='cny')refresh();}})
-        .catch(function(){failed++;}).then(finish);
+      task(function(){
+        fetch(url,{cache:'no-store'})
+          .then(function(r){if(!r.ok)throw 0;return r.json();})
+          .then(function(j){ok();var rate=parseFx(j);if(num(rate)&&num(rate)>0){usdCny=+num(rate).toFixed(4);if(state.anchor==='cny')refresh();}})
+          .catch(function(){failed++;}).then(finish);
+      });
     });
-    fetch('https://xaus.com/api/v1/history',{cache:'no-store'})
-      .then(function(r){if(!r.ok)throw 0;return r.json();})
-      .then(function(j){ok();var pts=j.points||[],last=series.gold[series.gold.length-1][0],n=0;
-        pts.forEach(function(p){if(p.d>last&&num(p.c)){if(appendLive('gold',p.d,p.c,'XAUS日线'))n++;}});
-        added+=n;
-      }).catch(function(){failed++;}).then(finish);
-    (function(){
-      var e=new Date(),s=new Date(e.getTime()-28*86400000);
-      function ymd(d){return d.toISOString().slice(0,10);}
-      fetch('https://www.algospecial.com/api/ohlc.php?symbol=XAUUSD&tf=D1&from='+ymd(s)+'&to='+ymd(e)+'&format=json',{cache:'no-store'})
+    // 黄金日线历史（xaus.com，CORS 开放，可补齐末端到今日的所有交易日）
+    task(function(){
+      fetch('https://xaus.com/api/v1/history',{cache:'no-store'})
         .then(function(r){if(!r.ok)throw 0;return r.json();})
-        .then(function(j){ok();var last=series.gold[series.gold.length-1][0];
-          (j.data||[]).forEach(function(p){var d=(p.Timestamp||'').replace(/\./g,'-').slice(0,10);
-            if(d>last&&num(p.Close))appendLive('gold',d,p.Close,'AlgoSpecial');});
+        .then(function(j){ok();var pts=j.points||[],last=series.gold[series.gold.length-1][0],n=0;
+          pts.forEach(function(p){if(p.d>last&&num(p.c)){if(appendLive('gold',p.d,p.c,'XAUS日线'))n++;}});
+          added+=n;
         }).catch(function(){failed++;}).then(finish);
-    })();
+    });
+    // 能源：Alpha Vantage（需用户配置 key，免费额度有限，失败静默降级）
+    if(key){
+      [['wti','WTI'],['brent','BRENT'],['natural_gas','NATURAL_GAS']].forEach(function(pair){
+        task(function(){
+          fetch('https://www.alphavantage.co/query?function='+pair[1]+'&interval=daily&outputsize=1&apikey='+encodeURIComponent(key),{cache:'no-store'})
+            .then(function(r){return r.json();})
+            .then(function(j){
+              var sk=Object.keys(j).filter(function(x){return x.indexOf('Time Series')>=0;})[0];
+              if(!sk||!j[sk]){failed++;return;}
+              ok();var dates=Object.keys(j[sk]).sort();if(!dates.length){return;}
+              var ld=dates[dates.length-1],v=num(j[sk][ld]['4. close']||j[sk][ld]['1. open']);
+              if(appendLive(pair[0],ld,v,'AlphaVantage'))added++;
+            }).catch(function(){failed++;}).then(finish);
+        });
+      });
+    }
+    if(total===0) finish();
     if(key){
       [['wti','WTI'],['brent','BRENT'],['natural_gas','NATURAL_GAS']].forEach(function(pair){
         fetch('https://www.alphavantage.co/query?function='+pair[1]+'&interval=daily&outputsize=1&apikey='+encodeURIComponent(key),{cache:'no-store'})
